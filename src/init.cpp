@@ -576,6 +576,7 @@ void SetupServerArgs(ArgsManager& argsman, bool can_listen_ipc)
     argsman.AddArg("-listen", strprintf("Accept connections from outside (default: %u if no -proxy, -connect or -maxconnections=0)", DEFAULT_LISTEN), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
     argsman.AddArg("-listenonion", strprintf("Automatically create Tor onion service (default: %d)", DEFAULT_LISTEN_ONION), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
     argsman.AddArg("-maxconnections=<n>", strprintf("Maintain at most <n> automatic connections to peers (default: %u). This limit does not apply to connections manually added via -addnode or the addnode RPC, which have a separate limit of %u.", DEFAULT_MAX_PEER_CONNECTIONS, MAX_ADDNODE_CONNECTIONS), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
+    argsman.AddArg("-maxoutboundfullrelay=<n>", strprintf("Target <n> automatic outgoing connections that relay transactions, subject to -maxconnections (default: %d on mainnet, %d on other networks).", DEFAULT_MAINNET_OUTBOUND_FULL_RELAY_CONNECTIONS, MAX_OUTBOUND_FULL_RELAY_CONNECTIONS), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
     argsman.AddArg("-maxstaleoutbound=<n>", strprintf("Tolerate at most <n> automatic outbound connections to peers running stale consensus rules (maximum: %u, default: %u). These are additional to the automatic outbound target but count within the -maxconnections limit. This limit does not apply to connections manually added via -addnode or the addnode RPC. Connections to full nodes will still be sought and preferred over stale ones.", MAX_STALE_OUTBOUND_CONNECTIONS, DEFAULT_MAXSTALEOUTBOUND), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
     argsman.AddArg("-maxreceivebuffer=<n>", strprintf("Maximum per-connection receive buffer, <n>*1000 bytes (default: %u)", DEFAULT_MAXRECEIVEBUFFER), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
     argsman.AddArg("-maxsendbuffer=<n>", strprintf("Maximum per-connection memory usage for the send buffer, <n>*1000 bytes (default: %u)", DEFAULT_MAXSENDBUFFER), ArgsManager::ALLOW_ANY, OptionsCategory::CONNECTION);
@@ -1157,6 +1158,9 @@ bool AppInitParameterInteraction(const ArgsManager& args)
     int user_max_connection = args.GetIntArg("-maxconnections", DEFAULT_MAX_PEER_CONNECTIONS);
     if (user_max_connection < 0) {
         return InitError(Untranslated("-maxconnections must be greater or equal than zero"));
+    }
+    if (args.GetIntArg("-maxoutboundfullrelay", 0) < 0) {
+        return InitError(Untranslated("-maxoutboundfullrelay must be greater or equal than zero"));
     }
     // Reserve enough FDs to account for the bare minimum, plus any manual connections, plus the bound interfaces
     int min_required_fds = MIN_CORE_FDS + MAX_ADDNODE_CONNECTIONS + nBind;
@@ -2309,6 +2313,9 @@ bool AppInitMain(NodeContext& node, interfaces::BlockAndHeaderTipInfo* tip_info)
     CConnman::Options connOptions;
     connOptions.m_local_services = g_local_services;
     connOptions.m_max_automatic_connections = nMaxConnections;
+    const int default_full_relay_target{chainparams.GetChainType() == ChainType::MAIN ? DEFAULT_MAINNET_OUTBOUND_FULL_RELAY_CONNECTIONS : MAX_OUTBOUND_FULL_RELAY_CONNECTIONS};
+    connOptions.m_outbound_full_relay_target = args.GetIntArg("-maxoutboundfullrelay", default_full_relay_target);
+    LogInfo("Automatic outbound full-relay target: %d\n", std::min<int64_t>(connOptions.m_outbound_full_relay_target, nMaxConnections));
     connOptions.uiInterface = &uiInterface;
     connOptions.m_banman = node.banman.get();
     connOptions.m_msgproc = node.peerman.get();

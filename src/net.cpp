@@ -2935,15 +2935,15 @@ void CConnman::ThreadOpenConnections(const std::vector<std::string> connect, Spa
             conn_type = ConnectionType::FEELER;
             fFeeler = true;
         } else if (nOutboundFullRelay == m_max_outbound_full_relay &&
-                   m_max_outbound_full_relay == MAX_OUTBOUND_FULL_RELAY_CONNECTIONS &&
+                   m_max_outbound_full_relay == m_outbound_full_relay_target &&
+                   m_max_outbound_full_relay >= MAX_OUTBOUND_FULL_RELAY_CONNECTIONS &&
                    now > next_extra_network_peer &&
                    MaybePickPreferredNetwork(preferred_net)) {
             // Full outbound connection management: Attempt to get at least one
             // outbound peer from each reachable network by making extra connections
             // and then protecting "only" peers from a network during outbound eviction.
-            // This is not attempted if the user changed -maxconnections to a value
-            // so low that less than MAX_OUTBOUND_FULL_RELAY_CONNECTIONS are made,
-            // to prevent interactions with otherwise protected outbound peers.
+            // Skip when the configured target was capped by -maxconnections or is
+            // too small to avoid interactions with otherwise protected outbound peers.
             next_extra_network_peer = now + rng.rand_exp_duration(EXTRA_NETWORK_PEER_INTERVAL);
         } else {
             // skip to next iteration of while loop

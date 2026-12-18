@@ -11,6 +11,7 @@
 #include <key_io.h>
 #include <qt/bitcoinamountfield.h>
 #include <qt/bitcoinunits.h>
+#include <qt/bpub/publisher.h>
 #include <qt/clientmodel.h>
 #include <qt/optionsmodel.h>
 #include <qt/overviewpage.h>
@@ -25,6 +26,7 @@
 #include <qt/transactiontablemodel.h>
 #include <qt/transactionview.h>
 #include <qt/walletmodel.h>
+#include <random.h>
 #include <script/solver.h>
 #include <test/util/setup_common.h>
 #include <validation.h>
@@ -527,4 +529,37 @@ void WalletTests::walletTests()
     }
 #endif
     TestGUI(m_node);
+}
+
+void WalletTests::bpubPublication()
+{
+    TestChain100Setup test{ChainType::REGTEST, TestOpts{.extra_args = {"-acceptnonstdtxn=0", "-rejectbpub=1", "-datacarrierfullcount=1"}}};
+    test.mineBlocks(4);
+    const auto& coinbase{test.m_coinbase_txns.front()};
+    const auto key{test.coinbaseKey.GetPubKey()};
+    const auto segwit_script{GetScriptForDestination(WitnessV0KeyHash{key})};
+    const auto segwit_tx{test.CreateValidMempoolTransaction(coinbase, 0, 1, test.coinbaseKey, segwit_script, COIN, /*submit=*/false)};
+    test.CreateAndProcessBlock({segwit_tx}, GetScriptForRawPubKey(key));
+
+    auto wallet_loader{interfaces::MakeWalletLoader(*test.m_node.chain, *Assert(test.m_node.args))};
+    test.m_node.wallet_loader = wallet_loader.get();
+    m_node.setContext(&test.m_node);
+    auto wallet{interfaces::MakeWallet(*wallet_loader->context(), SetupDescriptorsWallet(m_node, test))};
+
+    // Incompressible data forces several scripts, including a partial final one.
+    const auto payload{FastRandomContext{true}.randbytes<char>(1024)};
+    const QByteArray image{payload.data(), static_cast<int>(payload.size())};
+    const auto publication{bpub::Prepare(*wallet, m_node, image, QByteArrayLiteral("image/png"), CFeeRate{10000})};
+    QVERIFY2(publication, util::ErrorString(publication).original.c_str());
+    QVERIFY(publication->reveal->vin.size() > 1);
+    CAmount reveal_inputs{0};
+    for (const auto& input : publication->reveal->vin) {
+        reveal_inputs += publication->funding->vout.at(input.prevout.n).nValue;
+    }
+    QVERIFY(publication->funding_change > 0);
+    QCOMPARE(publication->funding->GetValueOut() - reveal_inputs, publication->funding_change);
+    QCOMPARE(COIN - publication->funding->GetValueOut(), publication->funding_fee);
+    QCOMPARE(reveal_inputs - publication->reveal->GetValueOut(), publication->reveal_fee);
+    const auto accepted{bpub::CheckAcceptance(m_node, *publication)};
+    QVERIFY2(accepted, util::ErrorString(accepted).original.c_str());
 }

@@ -298,6 +298,10 @@ if(ENABLE_WALLET)
       addresstablemodel.h
       askpassphrasedialog.cpp
       askpassphrasedialog.h
+      bpub/dialog.cpp
+      bpub/dialog.h
+      bpub/publisher.cpp
+      bpub/publisher.h
       coincontroldialog.cpp
       coincontroldialog.h
       coincontroltreewidget.cpp

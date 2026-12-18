@@ -11,6 +11,7 @@
 
 #include <qt/addresstablemodel.h>
 #include <qt/bitcoinunits.h>
+#include <qt/bpub/dialog.h>
 #include <qt/clientmodel.h>
 #include <qt/coincontroldialog.h>
 #include <qt/guiutil.h>
@@ -90,6 +91,16 @@ SendCoinsDialog::SendCoinsDialog(const PlatformStyle *_platformStyle, QWidget *p
 
     connect(ui->addButton, &QPushButton::clicked, this, &SendCoinsDialog::addEntry);
     connect(ui->clearButton, &QPushButton::clicked, this, &SendCoinsDialog::clear);
+
+    auto* image_button = new QPushButton(tr("Publish Image…"), this);
+    image_button->setObjectName(QStringLiteral("publishImageButton"));
+    image_button->setAutoDefault(false);
+    ui->horizontalLayout->insertWidget(ui->horizontalLayout->indexOf(ui->addButton) + 1, image_button);
+    connect(image_button, &QPushButton::clicked, this, [this] {
+        if (!model) return;
+        bpub::Dialog dialog{*model, this};
+        dialog.exec();
+    });
 
     // Coin Control
     connect(ui->pushButtonCoinControl, &QPushButton::clicked, this, &SendCoinsDialog::coinControlButtonClicked);

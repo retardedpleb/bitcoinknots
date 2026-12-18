@@ -64,8 +64,10 @@ static constexpr auto EXTRA_BLOCK_RELAY_ONLY_PEER_INTERVAL = 5min;
 static const unsigned int MAX_PROTOCOL_MESSAGE_LENGTH = 4 * 1000 * 1000;
 /** Maximum length of the user agent string in `version` message */
 static const unsigned int MAX_SUBVERSION_LENGTH = 256;
-/** Maximum number of automatic outgoing nodes over which we'll relay everything (blocks, tx, addrs, etc) */
+/** Default automatic full-relay target outside mainnet. */
 static const int MAX_OUTBOUND_FULL_RELAY_CONNECTIONS = 8;
+/** Default automatic full-relay target on mainnet. */
+static constexpr int DEFAULT_MAINNET_OUTBOUND_FULL_RELAY_CONNECTIONS{32};
 /** Maximum number of addnode outgoing nodes */
 static const int MAX_ADDNODE_CONNECTIONS = 8;
 /** Maximum number of block-relay-only outgoing connections */
@@ -1115,6 +1117,7 @@ public:
     {
         ServiceFlags m_local_services = NODE_NONE;
         int m_max_automatic_connections = 0;
+        int64_t m_outbound_full_relay_target{MAX_OUTBOUND_FULL_RELAY_CONNECTIONS};
         CClientUIInterface* uiInterface = nullptr;
         NetEventsInterface* m_msgproc = nullptr;
         BanMan* m_banman = nullptr;
@@ -1148,7 +1151,8 @@ public:
 
         m_local_services = connOptions.m_local_services;
         m_max_automatic_connections = connOptions.m_max_automatic_connections;
-        m_max_outbound_full_relay = std::min(MAX_OUTBOUND_FULL_RELAY_CONNECTIONS, m_max_automatic_connections);
+        m_outbound_full_relay_target = connOptions.m_outbound_full_relay_target;
+        m_max_outbound_full_relay = std::min<int64_t>(m_outbound_full_relay_target, m_max_automatic_connections);
         m_max_outbound_block_relay = std::min(MAX_BLOCK_RELAY_ONLY_CONNECTIONS, m_max_automatic_connections - m_max_outbound_full_relay);
         m_max_automatic_outbound = m_max_outbound_full_relay + m_max_outbound_block_relay + m_max_feeler;
         m_max_inbound = std::max(0, m_max_automatic_connections - m_max_automatic_outbound);
@@ -1638,6 +1642,7 @@ private:
      */
 
     // How many full-relay (tx, block, addr) outbound peers we want
+    int64_t m_outbound_full_relay_target;
     int m_max_outbound_full_relay;
 
     // How many block-relay only outbound peers we want
